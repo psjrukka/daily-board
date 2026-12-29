@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; style-src-attr 'unsafe-inline'; font-src 'self'; img-src 'self'; manifest-src 'self'; connect-src https://gist.githubusercontent.com; base-uri 'none'; form-action 'none'">
+<title>보드</title>
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex,nofollow">
+<meta name="referrer" content="no-referrer">
+<meta name="theme-color" content="#f4f4f2" media="(prefers-color-scheme:light)">
+<meta name="theme-color" content="#0b0d0f" media="(prefers-color-scheme:dark)">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="app">
+<main id="main" hidden>
+<div data-v="home">
+ <div class="row"><span class="tag" id="trial" hidden>시험 중</span><span></span><div class="row" style="gap:0;margin-right:-10px">
+  <button class="ic" id="reb" aria-label="새로 받기"><svg class="i" viewBox="0 0 24 24"><path d="M20 11a8 8 0 1 0-2.300 6M20 5v6h-6"/></svg></button>
+  <button class="ic" id="modeb" aria-label="화면 모드"><svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.500"/><path d="M12 3.500a8.500 8.500 0 0 1 0 17z" fill="currentColor"/></svg></button>
+  <button class="ic" id="eye" aria-label="금액 숨기기" aria-pressed="false"><svg class="i" viewBox="0 0 24 24"><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/><path id="slash" d="M4 4l16 16" visibility="hidden"/></svg></button>
+  <button class="ic" id="lockb" aria-label="앱 잠그기"><svg class="i" viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="9" rx="2.500"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg></button></div></div>
+ <div id="warn"></div>
+ <div style="margin-top:6px"><small id="when"></small><p class="big" id="total"></p><p id="today" style="font-weight:600;margin-top:4px"></p><small id="pxat"></small></div>
+ <div class="trio" id="trio"></div>
+ <button class="card" data-go="rule" id="todo"></button>
+ <div class="bento">
+  <button class="card" data-go="asset"><h2>자산 구성</h2><div id="mini" class="donut" style="width:104px;margin:14px auto 12px"></div><small id="minit"></small></button>
+  <button class="card" data-go="rule"><h2>목돈 만들기</h2><div id="mring" style="display:grid;place-items:center;margin:14px 0 12px"></div><small id="mgoal"></small></button>
+ </div>
+ <div class="row sec"><h2>많이 움직인 종목</h2><small>마지막 거래일</small></div><div class="mv" id="mv"></div>
+ <div class="row sec"><h2>계좌별 합계</h2><small>증권사 앱과 비교용</small></div><div class="card" style="padding:8px 16px" id="acc"></div>
+ <div id="kidw"><div class="row sec"><h2>따로 보는 계좌</h2><small>총 자산에 넣지 않음</small></div><div class="card" style="padding:8px 16px" id="kid"></div></div>
+</div>
+<div data-v="asset" hidden>
+ <h1 style="margin:8px 2px 14px">자산</h1><div class="chips" id="fil"></div>
+ <div class="seg" id="view"></div><div id="av"></div>
+</div>
+<div data-v="rule" hidden>
+ <h1 style="margin:8px 2px 4px">규칙</h1><p style="margin:0 2px 14px"><small id="rat"></small></p><div id="rv"></div>
+</div>
+</main>
+<div class="fade"></div><nav id="nav" aria-label="화면" hidden></nav>
+<div class="lock" id="gate"></div>
+</div>
+<dialog id="dlg" aria-labelledby="dn"><div class="row"><div class="row" id="dh" style="justify-content:flex-start"></div><button class="ic" data-x aria-label="닫기"><svg class="i" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div><p class="big" id="dv" style="margin-top:8px"></p><p id="dp" style="font-weight:600"></p><dl id="dd"></dl><div id="ladw"><div class="row"><h2>익절 단계</h2><small id="ladt"></small></div><div class="lad" id="lad"></div></div></dialog>
+<dialog id="md" aria-labelledby="mt"><div class="row"><h2 id="mt">화면 모드</h2><button class="ic" data-x aria-label="닫기"><svg class="i" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div><div class="seg" id="mode" style="margin:12px 0;background:var(--card2)"></div><small>자동은 휴대폰 설정을 따라갑니다</small></dialog>
+<script src="app.js"></script>
+</body>
+</html>
