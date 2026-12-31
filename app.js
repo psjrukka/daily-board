@@ -36,6 +36,7 @@ async function fetchData(c){
  const d=JSON.parse(td.decode(t));if(d.v!==1)throw Error('bad');return d}
 const MSG={net:['자료를 받지 못했어요','인터넷 연결을 확인하고 다시 시도해 주세요. 지난 숫자는 보여 주지 않습니다.'],gone:['자료가 있던 곳이 없어졌어요','연결이 바뀌었을 수 있어요. 새 연결 코드가 필요합니다.'],key:['연결 코드가 맞지 않아요','열쇠가 달라 자료를 풀 수 없습니다. 새 연결 코드를 넣어 주세요.'],empty:['아직 자료가 없어요','첫 자료를 만드는 중일 수 있어요. 몇 분 뒤 다시 시도해 주세요.'],bad:['자료 모양이 달라요','앱이나 자료가 바뀐 것 같아요. 잠시 뒤 다시 시도해 주세요.']};
 
+const UI=5;   // 이 화면이 아는 자료 모양. 자료가 더 새것이면 휴대폰에 남은 예전 화면이라는 뜻
 let D=null,conn=null,H=[],A=[],S={tab:'home',hide:store.get('hide')==='1',acc:'전체',view:0,grp:0,sel:null,tg:0,rv:0,ro:{}},enter=true,gen=0;
 
 // ───── 첫 화면: 연결, 잠금, 오류 ─────
@@ -124,7 +125,7 @@ const todoOk=r=>!r.err&&!isOld(r.at);
 function todo(r){if(r.err)return['점검 실패','규칙 점검이 실패해 할 일을 보여 줄 수 없어요'];if(!todoOk(r))return['오래됨',`마지막 점검이 ${mdt(r.at)} 이라 할 일을 보여 주지 않아요`];if(r.hold)return['보류','주문표 보류: '+r.hold];
  return r.orders.length?[r.orders.length+'건',r.heads.join(', ')||'규칙상 해당하는 줄이 있어요']:['없음','오늘 점검에서 규칙상 해당하는 주문 줄이 없어요']}
 function home(){const M=H.filter(h=>!h.kid),T=sum(A.filter(a=>!a.kid&&a.ok)),d=sum(M,dayc),miss=A.some(a=>!a.ok&&!a.kid),w=warns(),r=D.rule;
- $('trial').hidden=!D.trial;$('warn').innerHTML=w.length?`<div class="note"><b>확인할 점 ${w.length}가지</b><ul>${w.map(x=>`<li>${esc(x)}</li>`).join('')}</ul></div>`:'';
+ if($('upd'))$('upd').hidden=!(D.ui>UI);$('trial').hidden=!D.trial;$('warn').innerHTML=w.length?`<div class="note"><b>확인할 점 ${w.length}가지</b><ul>${w.map(x=>`<li>${esc(x)}</li>`).join('')}</ul></div>`:'';
  $('when').textContent=`총 자산${miss?' (일부 계좌 빠짐)':''}, ${mdt(D.nh)} 잔고 기준${isOld(D.nh)?' (오래된 값)':''}`;$('total').innerHTML=wonB(T);
  $('today').innerHTML=`<span class="${kl(d)}">${ar(d)}${won(Math.abs(d))} (${sg(d/(T-d)*100,2)})</span> <small>마지막 거래일 가격 변화</small>`;$('pxat').textContent=`미국 ${md(D.px.us)}, 국내 ${md(D.px.kr)} 종가, 환율 변화는 뺌`;
  const C=M.filter(h=>isn(h.cost)&&!h.cash),K=sum(C,h=>h.cost),g=sum(C)-K;$('trio').innerHTML=[['평가 손익',(g>0?'+':g<0?'-':'')+man(Math.abs(g)),kl(g)],['산 금액',man(K),''],['수익률',K?sg(g/K*100):'-',kl(g)]].map(([t,v,k])=>`<div><small>${t}</small><b class="${k}">${v}</b></div>`).join('');
@@ -180,6 +181,7 @@ async function fpRow(){const on=!!store.get('f');$('fpw').hidden=!on&&!await fpC
 $('modeb').onclick=()=>{fpRow();$('md').showModal()};
 $('fpb').onclick=async()=>{const b=$('fpb');if(store.get('f')){fpOff();store.set('fno','1');return fpRow()}b.disabled=true;let m='';try{await fpOn()}catch(e){m=fpMsg(e)}b.disabled=false;await fpRow();if(m)$('fpt').textContent=m};
 // 다른 앱을 3분 넘게 쓰다 돌아오면 잠근다
+if($('updb'))$('updb').onclick=()=>location.reload();
 let hid=0;document.addEventListener('visibilitychange',()=>{if(document.hidden){hid=Date.now();stopCam()}else if(conn&&hid&&Date.now()-hid>18e4)lock(true)});
 let lw=0;new ResizeObserver(()=>{const w=$('main').clientWidth;if(w&&w!==lw){lw=w;if(S.tab==='asset'&&S.view===2)draw()}}).observe($('main'));
 store.get('w')?gateUnlock(true):gateConnect();
