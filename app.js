@@ -36,7 +36,7 @@ async function fetchData(c){
  const d=JSON.parse(td.decode(t));if(d.v!==1)throw Error('bad');return d}
 const MSG={net:['자료를 받지 못했어요','인터넷 연결을 확인하고 다시 시도해 주세요. 지난 숫자는 보여 주지 않습니다.'],gone:['자료가 있던 곳이 없어졌어요','연결이 바뀌었을 수 있어요. 새 연결 코드가 필요합니다.'],key:['연결 코드가 맞지 않아요','열쇠가 달라 자료를 풀 수 없습니다. 새 연결 코드를 넣어 주세요.'],empty:['아직 자료가 없어요','첫 자료를 만드는 중일 수 있어요. 몇 분 뒤 다시 시도해 주세요.'],bad:['자료 모양이 달라요','앱이나 자료가 바뀐 것 같아요. 잠시 뒤 다시 시도해 주세요.']};
 
-let D=null,conn=null,H=[],A=[],S={tab:'home',hide:store.get('hide')==='1',acc:'전체',view:0,grp:0,sel:null,tg:0},enter=true,gen=0;
+let D=null,conn=null,H=[],A=[],S={tab:'home',hide:store.get('hide')==='1',acc:'전체',view:0,grp:0,sel:null,tg:0,rv:0,ro:{}},enter=true,gen=0;
 
 // ───── 첫 화면: 연결, 잠금, 오류 ─────
 function gate(html){$('main').hidden=$('nav').hidden=true;const g=$('gate');g.hidden=false;g.innerHTML=html;g.querySelector('input,textarea')?.focus();return g}
@@ -72,8 +72,8 @@ function gatePw(){gate(`${LOCK}<h1>잠겨 있어요</h1><form id="pf"><input id=
 function gateForget(){gate(`${LOCK}<h1>연결 지우기</h1><p>이 휴대폰에 저장된 연결을 지웁니다. 다시 쓰려면 PC 에서 새 연결 코드를 만들어야 해요.</p><button id="fy">지우기</button><button class="txt" id="fn">돌아가기</button>`);$('fy').onclick=()=>{fpOff();store.del('fno');store.del('w');wipe();gateConnect()};$('fn').onclick=()=>conn?load():gateUnlock()}
 function gateFail(k,retry){const m=MSG[k]||MSG.bad;gate(`${LOCK}<h1>${m[0]}</h1><p>${m[1]}</p><button id="re">다시 시도</button>${store.get('w')?'<button class="txt" id="nc">새 연결 코드 넣기</button>':''}`);$('re').onclick=retry;if($('nc'))$('nc').onclick=gateForget}
 async function load(done=show){const my=++gen;wipeView();gate(`${LOCK}<h1>불러오는 중</h1>`);try{const d=await fetchData(conn);if(my===gen)done(d)}catch(e){if(my===gen)gateFail(e.message,()=>load(done))}}
-function wipeView(){D=null;H=[];A=[];all('dialog[open]').forEach(x=>x.close());['warn','total','today','when','pxat','trio','todo','mini','minit','mring','mgoal','mv','acc','kid','fil','av','rv','rat','dh','dv','dp','dd','ladt','lad'].forEach(i=>$(i).textContent='')}
-function wipe(){gen++;fpAb?.abort();conn=null;wipeView();S={...S,tab:'home',acc:'전체',sel:null}}
+function wipeView(){D=null;H=[];A=[];all('dialog[open]').forEach(x=>x.close());['warn','total','today','when','pxat','trio','todo','mini','minit','mring','mgoal','mv','acc','kid','fil','av','rs','rv','rat','dh','dv','dp','dd','ladt','lad'].forEach(i=>$(i).textContent='')}
+function wipe(){gen++;fpAb?.abort();conn=null;wipeView();S={...S,tab:'home',acc:'전체',sel:null,ro:{}}}
 const lock=auto=>{wipe();store.get('w')?gateUnlock(auto):gateConnect()};
 function show(d){D=d;A=d.acc;H=d.h.map((h,i)=>({...h,i,x:A[h.a],kid:A[h.a].kid}));$('gate').hidden=true;$('gate').textContent='';$('main').hidden=$('nav').hidden=false;enter=true;draw();$('main').scrollTop=0}
 
@@ -134,7 +134,14 @@ function home(){const M=H.filter(h=>!h.kid),T=sum(A.filter(a=>!a.kid&&a.ok)),d=s
  const mv=[...new Map(M.filter(h=>isn(h.t)&&h.c!==5).map(h=>[h.k||h.n,h])).values()].sort((a,b)=>Math.abs(b.t)-Math.abs(a.t)).slice(0,6);
  $('mv').innerHTML=mv.map(h=>`<button data-h="${h.i}"><div class="row">${badge(h,34)}${spark(h.s)}</div><b>${esc(h.n)}</b><em class="${kl(h.t)}">${sg(h.t)}</em></button>`).join('')||'<small>등락 확인 어려움 (시세를 못 받음)</small>';
  $('acc').innerHTML=A.filter(a=>!a.kid).map(a=>acrow(a,T)).join('');const kd=A.filter(a=>a.kid);$('kidw').hidden=!kd.length;$('kid').innerHTML=kd.map(a=>acrow(a,0)).join('')}
-function rules(){const r=D.rule,o=[];$('rat').textContent=`${mdt(r.at)} 점검${r.ver?', 규칙 '+r.ver:''}. 내가 정한 규칙과 맞춰 본 결과이며 매수·매도 권유가 아니에요`;
+const ST={now:'지금 해당',run:'진행 중',near:'가까움',stop:'제한',wait:'기다림'};
+// 계좌별 매도·매수 규칙. 점검이 늦거나 실패했으면 rules() 가 부르지 않는다
+function byAcc(r){const now=l=>l.filter(x=>x.s==='now').length,row=x=>{const hold=r.hold&&x.s==='now';return`<div class="ord"><span class="st ${x.s==='now'&&!hold?'go':''}">${hold?'보류':ST[x.s]}</span><span><b>${esc(x.n)}</b><small>${esc(mask(x.t))}</small></span>${isn(x.q)?`<em><b>${S.hide?'•••':nf(x.q)}주</b><small>${man(x.krw)}</small></em>`:''}</div>`};
+ return r.by.map((a,i)=>{const s=now(a.sell),b=now(a.buy),n=a.sell.length+a.buy.length;if(!n)return`<div class="card"><h2>${esc(a.a)}</h2><small>${esc(a.note||'해당하는 규칙이 없어요')}</small></div>`;
+  const op=S.ro[a.a]??(s+b>0);return`<details class="card acd" data-r="${i}" ${op?'open':''}><summary><span><b>${esc(a.a)}</b><small>${md(a.at)} 수량 기준</small></span><span class="st ${s?'go':''}">매도 ${s}</span><span class="st ${b?'go':''}">매수 ${b}</span></summary>${[['매도 규칙',a.sell],['매수 규칙',a.buy]].map(([t,l])=>`<h3>${t}</h3>${l.length?l.map(row).join(''):'<small>해당하는 것이 없어요</small>'}`).join('')}${a.note?`<small class="fn">${esc(a.note)}</small>`:''}</details>`}).join('')
+  +'<p style="margin:4px 4px 14px"><small>숫자는 ‘지금 해당’ 개수예요. ‘기다림’은 정해진 회차나 리밸런싱 때 보는 것, ‘제한’은 새로 사는 것을 줄이거나 멈추는 규칙이에요. 실제 수량은 텔레그램 주문표와 맞춰 보세요</small></p>'}
+function rules(){const r=D.rule,o=[];$('rs').hidden=!r.by||!todoOk(r);if(!$('rs').hidden){seg('rs',[[0,'계좌별'],[1,'전체']],S.rv,v=>S.rv=v);if(!S.rv){$('rat').textContent=`${mdt(r.at)} 점검. 내 규칙과 맞춰 본 결과이며 매수·매도 권유가 아니에요`;$('rv').innerHTML=(r.hold?`<div class="note"><b>주문표 보류</b><p>${esc(r.hold)}</p></div>`:'')+byAcc(r);all('.acd').forEach(e=>e.ontoggle=()=>{S.ro[r.by[e.dataset.r].a]=e.open});return}}
+ $('rat').textContent=`${mdt(r.at)} 점검${r.ver?', 규칙 '+r.ver:''}. 내가 정한 규칙과 맞춰 본 결과이며 매수·매도 권유가 아니에요`;
  const li=(t,s,v,go)=>`<div class="li"><span><b>${esc(t)}</b><small class="wrap">${esc(mask(s))}</small></span><i class="st ${go?'go':''}" style="font-style:normal">${esc(v)}</i></div>`;
  if(r.err){$('rv').innerHTML=`<div class="note"><b>규칙 점검이 실패했어요</b><p>${esc(mask(r.err))}</p></div>`;return}
  if(isOld(r.at))o.push(`<div class="note"><b>오래된 점검이에요</b><p>${mdt(r.at)} 결과라 할 일은 숨겼어요. 아래 비중도 그날 값입니다.</p></div>`);
