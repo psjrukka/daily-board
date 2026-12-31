@@ -15,6 +15,18 @@ function parseCode(t){const m=/^B1\.([A-Za-z0-9-]{1,39})\.([0-9a-f]{20,40})\.([A
 async function wrapKey(pw,salt){const b=await crypto.subtle.importKey('raw',te.encode(pw.normalize('NFC')),'PBKDF2',false,['deriveKey']);return crypto.subtle.deriveKey({name:'PBKDF2',hash:'SHA-256',salt,iterations:ITER},b,{name:'AES-GCM',length:256},false,['encrypt','decrypt'])}
 async function seal(code,pw){const s=crypto.getRandomValues(new Uint8Array(16)),n=crypto.getRandomValues(new Uint8Array(12)),k=await wrapKey(pw,s);return JSON.stringify({s:b6(s),n:b6(n),c:b6(await crypto.subtle.encrypt({name:'AES-GCM',iv:n},k,te.encode(JSON.stringify(code))))})}
 async function unseal(pw){const w=JSON.parse(store.get('w')),k=await wrapKey(pw,ub(w.s));return JSON.parse(td.decode(await crypto.subtle.decrypt({name:'AES-GCM',iv:ub(w.n)},k,ub(w.c))))}
+// 지문: 휴대폰의 패스키가 지문 확인 뒤에만 내주는 비밀값(PRF)으로 연결을 한 번 더 감싸 'f' 에 둔다. 비밀번호로 감싼 'w' 는 예비로 남긴다.
+const rnd=n=>crypto.getRandomValues(new Uint8Array(n));let fpAb=null;
+async function fpCan(){try{if(!await PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable())return false;return(await PublicKeyCredential.getClientCapabilities?.())?.['extension:prf']!==false}catch{return false}}
+async function fpKey(secret){const b=await crypto.subtle.importKey('raw',secret,'HKDF',false,['deriveKey']);return crypto.subtle.deriveKey({name:'HKDF',hash:'SHA-256',salt:new Uint8Array(32),info:te.encode('board-fp-v1')},b,{name:'AES-GCM',length:256},false,['encrypt','decrypt'])}
+async function fpAsk(id,salt){fpAb?.abort();const ab=fpAb=new AbortController();const a=await navigator.credentials.get({signal:ab.signal,publicKey:{challenge:rnd(32),allowCredentials:[{type:'public-key',id,transports:['internal']}],userVerification:'required',timeout:60000,extensions:{prf:{eval:{first:salt}}}}});
+ const v=a.getClientExtensionResults().prf?.results?.first;if(!v)throw Error('noprf');return v}
+async function fpSeal(code){fpAb?.abort();const ab=fpAb=new AbortController(),salt=rnd(32),c=await navigator.credentials.create({signal:ab.signal,publicKey:{challenge:rnd(32),rp:{name:'보드'},user:{id:rnd(16),name:'보드',displayName:'보드'},pubKeyCredParams:[{type:'public-key',alg:-7},{type:'public-key',alg:-257}],authenticatorSelection:{authenticatorAttachment:'platform',residentKey:'required',userVerification:'required'},timeout:60000,extensions:{prf:{eval:{first:salt}}}}});
+ const x=c.getClientExtensionResults().prf;if(!x?.enabled){fpDrop(b6(c.rawId));throw Error('noprf')}
+ const k=await fpKey(x.results?.first||await fpAsk(c.rawId,salt)),n=rnd(12);return JSON.stringify({i:b6(c.rawId),p:b6(salt),n:b6(n),c:b6(await crypto.subtle.encrypt({name:'AES-GCM',iv:n},k,te.encode(JSON.stringify(code))))})}
+async function fpUnseal(){const f=JSON.parse(store.get('f')),k=await fpKey(await fpAsk(ub(f.i),ub(f.p)));return JSON.parse(td.decode(await crypto.subtle.decrypt({name:'AES-GCM',iv:ub(f.n)},k,ub(f.c))))}
+function fpDrop(i){try{PublicKeyCredential.signalUnknownCredential?.({rpId:location.hostname,credentialId:i.replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'')})?.catch(()=>{})}catch{}}
+function fpOff(){try{const f=JSON.parse(store.get('f'));if(f)fpDrop(f.i)}catch{}store.del('f')}
 async function fetchData(c){
  let r;try{r=await fetch(`https://gist.githubusercontent.com/${c.u}/${c.g}/raw/d.json`,{cache:'no-store',credentials:'omit',referrerPolicy:'no-referrer',signal:AbortSignal.timeout(20000)})}catch{throw Error('net')}
  if(r.status===404)throw Error('gone');if(!r.ok)throw Error('net');
@@ -42,16 +54,27 @@ async function tryCode(c){const my=++gen;gate(`${LOCK}<h1>확인하는 중</h1><
  gate(`${LOCK}<h1>앱 비밀번호 정하기</h1><p>이 휴대폰에서 앱을 열 때 쓰는 비밀번호예요. 6자 이상, 휴대폰 잠금 번호와 다르게 정해 주세요. 잊으면 연결 코드를 새로 만들어야 합니다.</p><form id="pf"><input id="p1" type="password" autocomplete="new-password" aria-label="새 비밀번호" placeholder="새 비밀번호"><input id="p2" type="password" autocomplete="new-password" aria-label="한 번 더" placeholder="한 번 더"><button>시작하기</button></form><p class="err" id="gmsg" role="alert"></p>`);
  $('pf').onsubmit=async e=>{e.preventDefault();const a=$('p1').value;if(a.length<6)return say('6자 이상으로 정해 주세요');if(a!==$('p2').value)return say('두 비밀번호가 달라요');say('저장하는 중');
   if(!store.set('w',await seal(c,a))){gate(`${LOCK}<h1>저장할 수 없어요</h1><p>시크릿 창에서는 연결을 저장하지 못할 수 있어요. 일반 창에서 다시 열어 주세요.</p>`);return}
-  navigator.storage?.persist?.();conn=c;show(d)}}
-function gateUnlock(){gate(`${LOCK}<h1>잠겨 있어요</h1><form id="pf"><input id="p1" type="password" autocomplete="current-password" aria-label="앱 비밀번호" placeholder="앱 비밀번호"><button>열기</button></form><p class="err" id="gmsg" role="alert"></p><button class="txt" id="fg">비밀번호를 잊었어요</button>`);
- $('pf').onsubmit=async e=>{e.preventDefault();const my=++gen;say('여는 중');let c;try{c=await unseal($('p1').value)}catch{if(my===gen){say('비밀번호가 맞지 않아요');$('p1').value=''}return}if(my!==gen)return;conn=c;load()};
+  fpOff();store.del('fno');navigator.storage?.persist?.();conn=c;offer(d)}}
+// 지문 켜기: 비밀번호로 연 직후 한 번만 묻고, 나중에는 화면 모드 창에서 켜고 끈다
+const fpMsg=e=>e.message==='noprf'?'이 휴대폰은 지문으로 여는 방식을 지원하지 않아요. 비밀번호를 그대로 써 주세요.':'지문 확인이 끝나지 않았어요. 다시 시도해 주세요.';
+async function fpOn(){const my=gen,f=await fpSeal(conn);if(my!==gen)return false;if(!store.set('f',f))throw Error('noprf');return true}
+async function offer(d){const my=gen;if(store.get('f')||store.get('fno')||!await fpCan())return my===gen&&show(d);if(my!==gen)return;
+ gate(`${LOCK}<h1>다음부터 지문으로 열까요?</h1><p>비밀번호는 지문이 안 될 때 쓰도록 남겨 둡니다. 켤 때 지문을 두 번 물을 수 있어요.</p><p>휴대폰 잠금 번호를 아는 사람도 앱을 열 수 있게 됩니다.</p><button id="fo">지문 켜기</button><button class="txt" id="fl">나중에</button><p class="err" id="gmsg" role="alert"></p>`);
+ $('fo').onclick=async()=>{const b=$('fo');b.disabled=true;say('');try{if(await fpOn())show(d)}catch(e){if(my===gen){say(fpMsg(e));b.disabled=false}}};
+ $('fl').onclick=()=>{fpAb?.abort();store.set('fno','1');show(d)}}
+function gateUnlock(auto){if(!store.get('f')||!window.PublicKeyCredential)return gatePw();
+ gate(`${LOCK}<h1>잠겨 있어요</h1><button id="fu">지문으로 열기</button><button class="txt" id="fp">비밀번호로 열기</button><p class="err" id="gmsg" role="alert"></p>`);
+ const go=async()=>{const my=++gen;say('');let c;try{c=await fpUnseal()}catch(e){if(my===gen)say('지문으로 열지 못했어요. 다시 누르거나 비밀번호로 열어 주세요.');return}if(my!==gen)return;conn=c;load()};
+ $('fu').onclick=go;$('fp').onclick=()=>{gen++;fpAb?.abort();gatePw()};if(auto&&!document.hidden)go()}
+function gatePw(){gate(`${LOCK}<h1>잠겨 있어요</h1><form id="pf"><input id="p1" type="password" autocomplete="current-password" aria-label="앱 비밀번호" placeholder="앱 비밀번호"><button>열기</button></form><p class="err" id="gmsg" role="alert"></p><button class="txt" id="fg">비밀번호를 잊었어요</button>`);
+ $('pf').onsubmit=async e=>{e.preventDefault();const my=++gen;say('여는 중');let c;try{c=await unseal($('p1').value)}catch{if(my===gen){say('비밀번호가 맞지 않아요');$('p1').value=''}return}if(my!==gen)return;conn=c;load(offer)};
  $('fg').onclick=gateForget}
-function gateForget(){gate(`${LOCK}<h1>연결 지우기</h1><p>이 휴대폰에 저장된 연결을 지웁니다. 다시 쓰려면 PC 에서 새 연결 코드를 만들어야 해요.</p><button id="fy">지우기</button><button class="txt" id="fn">돌아가기</button>`);$('fy').onclick=()=>{store.del('w');wipe();gateConnect()};$('fn').onclick=()=>conn?load():gateUnlock()}
+function gateForget(){gate(`${LOCK}<h1>연결 지우기</h1><p>이 휴대폰에 저장된 연결을 지웁니다. 다시 쓰려면 PC 에서 새 연결 코드를 만들어야 해요.</p><button id="fy">지우기</button><button class="txt" id="fn">돌아가기</button>`);$('fy').onclick=()=>{fpOff();store.del('fno');store.del('w');wipe();gateConnect()};$('fn').onclick=()=>conn?load():gateUnlock()}
 function gateFail(k,retry){const m=MSG[k]||MSG.bad;gate(`${LOCK}<h1>${m[0]}</h1><p>${m[1]}</p><button id="re">다시 시도</button>${store.get('w')?'<button class="txt" id="nc">새 연결 코드 넣기</button>':''}`);$('re').onclick=retry;if($('nc'))$('nc').onclick=gateForget}
-async function load(){const my=++gen;wipeView();gate(`${LOCK}<h1>불러오는 중</h1>`);try{const d=await fetchData(conn);if(my===gen)show(d)}catch(e){if(my===gen)gateFail(e.message,load)}}
+async function load(done=show){const my=++gen;wipeView();gate(`${LOCK}<h1>불러오는 중</h1>`);try{const d=await fetchData(conn);if(my===gen)done(d)}catch(e){if(my===gen)gateFail(e.message,()=>load(done))}}
 function wipeView(){D=null;H=[];A=[];all('dialog[open]').forEach(x=>x.close());['warn','total','today','when','pxat','trio','todo','mini','minit','mring','mgoal','mv','acc','kid','fil','av','rv','rat','dh','dv','dp','dd','ladt','lad'].forEach(i=>$(i).textContent='')}
-function wipe(){gen++;conn=null;wipeView();S={...S,tab:'home',acc:'전체',sel:null}}
-const lock=()=>{wipe();store.get('w')?gateUnlock():gateConnect()};
+function wipe(){gen++;fpAb?.abort();conn=null;wipeView();S={...S,tab:'home',acc:'전체',sel:null}}
+const lock=auto=>{wipe();store.get('w')?gateUnlock(auto):gateConnect()};
 function show(d){D=d;A=d.acc;H=d.h.map((h,i)=>({...h,i,x:A[h.a],kid:A[h.a].kid}));$('gate').hidden=true;$('gate').textContent='';$('main').hidden=$('nav').hidden=false;enter=true;draw();$('main').scrollTop=0}
 
 // ───── 자료가 얼마나 오래됐나 (이 휴대폰 시각 기준) ─────
@@ -138,12 +161,15 @@ function open(i){const h=H[i],g=gain(h),t=sum(H.filter(x=>h.kid?x.x===h.x:!x.kid
 
 // ───── 누르기 ─────
 document.addEventListener('click',e=>{const b=e.target.closest('[data-go],[data-acc],[data-h],[data-s],[data-x]');if(!b||!D)return;const d=b.dataset;if('x' in d)return b.closest('dialog').close();if(d.h)return open(+d.h);if(d.s){S.sel=S.sel===+d.s?null:+d.s;return draw()}enter=true;if(d.go){S.tab=d.go}else{S.tab='asset';S.acc=d.acc;S.view=1;S.sel=null}draw();$('main').scrollTop=0});
-$('eye').onclick=()=>{S.hide=!S.hide;store.set('hide',S.hide?'1':'0');draw()};$('lockb').onclick=lock;$('reb').onclick=()=>load();
+$('eye').onclick=()=>{S.hide=!S.hide;store.set('hide',S.hide?'1':'0');draw()};$('lockb').onclick=()=>lock(false);$('reb').onclick=()=>load();
 all('dialog').forEach(d=>d.onclick=e=>{if(e.target===d&&e.clientY<d.getBoundingClientRect().top)d.close()});
 let mode='auto';const setm=v=>{mode=['light','dark'].includes(v)?v:'auto';if(mode==='auto')delete document.documentElement.dataset.mode;else document.documentElement.dataset.mode=mode;store.set('mode',mode);$('mode').innerHTML=[['auto','자동'],['light','일반'],['dark','다크']].map(([k,t])=>`<button data-m="${k}" aria-pressed="${k===mode}">${t}</button>`).join('')};
-setm(store.get('mode'));$('mode').onclick=e=>{const b=e.target.closest('[data-m]');if(b)setm(b.dataset.m)};$('modeb').onclick=()=>$('md').showModal();
+setm(store.get('mode'));$('mode').onclick=e=>{const b=e.target.closest('[data-m]');if(b)setm(b.dataset.m)};
+async function fpRow(){const on=!!store.get('f');$('fpw').hidden=!on&&!await fpCan();$('fpt').textContent=on?'켜짐. 휴대폰 잠금 번호로도 열립니다':'꺼짐. 켜면 휴대폰 잠금 번호로도 열립니다';$('fpb').textContent=on?'끄기':'켜기'}
+$('modeb').onclick=()=>{fpRow();$('md').showModal()};
+$('fpb').onclick=async()=>{const b=$('fpb');if(store.get('f')){fpOff();store.set('fno','1');return fpRow()}b.disabled=true;let m='';try{await fpOn()}catch(e){m=fpMsg(e)}b.disabled=false;await fpRow();if(m)$('fpt').textContent=m};
 // 다른 앱을 3분 넘게 쓰다 돌아오면 잠근다
-let hid=0;document.addEventListener('visibilitychange',()=>{if(document.hidden){hid=Date.now();stopCam()}else if(conn&&hid&&Date.now()-hid>18e4)lock()});
+let hid=0;document.addEventListener('visibilitychange',()=>{if(document.hidden){hid=Date.now();stopCam()}else if(conn&&hid&&Date.now()-hid>18e4)lock(true)});
 let lw=0;new ResizeObserver(()=>{const w=$('main').clientWidth;if(w&&w!==lw){lw=w;if(S.tab==='asset'&&S.view===2)draw()}}).observe($('main'));
-store.get('w')?gateUnlock():gateConnect();
+store.get('w')?gateUnlock(true):gateConnect();
 })();

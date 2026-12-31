@@ -96,3 +96,4 @@ video{width:100%;max-height:46vh;border-radius:20px;background:#000;object-fit:c
 .ord{display:flex;align-items:center;gap:12px;margin-top:14px}.ord>span:nth-child(2){flex:1}.ord b,.ord small{display:block}.ord em{font-style:normal;text-align:right;white-space:nowrap}
 .al{white-space:pre-line;font-size:14px;padding:11px 0;border-top:1px solid var(--track);overflow-wrap:anywhere}.al:first-child{border:0;padding-top:0}
 .bento .card{display:flex;flex-direction:column;align-items:stretch;justify-content:flex-start}
+.fp{margin-top:18px;padding-top:16px;border-top:1px solid var(--track);gap:14px}.fp button{flex:none;background:var(--card2);color:var(--ink);font-weight:650;min-height:44px;padding:0 20px;border-radius:22px}button:disabled{opacity:.5}
